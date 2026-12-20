@@ -1280,9 +1280,14 @@ $('send').onclick=say;$('txt').onkeydown=e=>{if(e.key==='Enter')say()};
  const cache={};
  async function tr(text,tl){
   const k=tl+'|'+text;if(cache[k])return cache[k];
-  try{const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl='+encodeURIComponent(tl)+'&dt=t&q='+encodeURIComponent(text));const j=await r.json();const t=(j[0]||[]).map(x=>x[0]).join('');if(t)return cache[k]={t,src:j[2]||''}}catch(e){}
-  try{const r=await fetch('https://api.mymemory.translated.net/get?langpair=autodetect|'+encodeURIComponent(tl.split('-')[0])+'&q='+encodeURIComponent(text));const j=await r.json();const t=j&&j.responseStatus==200&&j.responseData&&j.responseData.translatedText;if(t)return cache[k]={t,src:''}}catch(e){}
-  return null;
+  // no filtering here: swear words and insults are passed through as-is. If a service masks words with *** we try the other one.
+  const masked=t=>/[\p{L}]\*+|\*{2,}/u.test(t)&&!/\*/.test(text);
+  let g=null,mm=null;
+  try{const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl='+encodeURIComponent(tl)+'&dt=t&q='+encodeURIComponent(text));const j=await r.json();const t=(j[0]||[]).map(x=>x[0]).join('');if(t)g={t,src:j[2]||''}}catch(e){}
+  if(g&&!masked(g.t))return cache[k]=g;
+  try{const r=await fetch('https://api.mymemory.translated.net/get?langpair=autodetect|'+encodeURIComponent(tl.split('-')[0])+'&q='+encodeURIComponent(text));const j=await r.json();const t=j&&j.responseStatus==200&&j.responseData&&j.responseData.translatedText;if(t)mm={t,src:g?g.src:''}}catch(e){}
+  if(mm&&!masked(mm.t))return cache[k]=mm;
+  return g||mm||null;
  }
  const line=(cls,txt)=>{const s=document.createElement('span');s.className='trl '+cls;s.textContent=txt;return s};
  const textOK=t=>typeof t==='string'&&t.trim()&&!(typeof isEmo==='function'&&isEmo(t))&&/\p{L}/u.test(t);
