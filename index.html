@@ -235,6 +235,8 @@ body.cs-retro{--cr:#c8553d;--cy:#e3a72f;--cg:#5b8c5a;--cb:#3c6e9f}
 #room small{font-size:12px;opacity:.75;font-weight:500}
 .pl .x{flex:none;padding:0 .35em;margin-left:.1em;font-size:.85em;line-height:1.4;border-radius:.4em;background:#ff3048;color:#fff;box-shadow:none}
 @container (max-width:520px){.pl .av{display:none}.pl{max-width:36%;gap:.3em;padding:.25em .45em}.pl .nm small{display:none}.pl.me{max-width:60%}}
+#ring{left:2%!important;right:2%!important;top:5%!important;bottom:1%!important;width:auto!important;height:auto!important;transform:none!important}
+#ring svg{animation:none!important;display:block;overflow:visible}
 </style></head><body class="cs-classic">
 <div id="head"><h1 data-text="Neo's Uno">Neo's Uno</h1><button id="mute" aria-label="Mute sounds">🔊</button><button id="fs" aria-label="Full screen" title="Full screen" hidden>⛶</button></div>
 <style>#games{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px auto 10px}#games a{--n:#19e3ff;padding:6px 14px;border-radius:12px;font:700 14px Fredoka,"Trebuchet MS",sans-serif;color:var(--n);text-decoration:none;text-shadow:0 0 6px var(--n);border:1.5px solid var(--n);background:#0b0824b3;box-shadow:0 0 10px -3px var(--n);white-space:nowrap}#games a:hover{color:#fff;box-shadow:0 0 16px -2px var(--n)}#games a.on{color:#2a1a00;text-shadow:none;border-color:#fff;background:linear-gradient(135deg,#ffd23c,#ff9a1f);box-shadow:0 0 12px #ffd23c99;pointer-events:none}</style>
@@ -901,11 +903,28 @@ function seatAngles(){
 const CY=()=>innerWidth<=620?40:42;
 function seatXY(c){const a=SEATA[c]*Math.PI/180,ry=innerWidth<=620?27:29;return[50+34*Math.cos(a),CY()+ry*Math.sin(a),Math.sin(a)]}
 const RING_SVG='<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="var(--rc)" stroke-width="1.6" stroke-dasharray="20 7" opacity=".85"/>'+[0,120,240].map(a=>`<path d="M47 2.5L55 6L47 9.5Z" fill="var(--rc)" transform="rotate(${a} 50 50)"/>`).join('')+'</svg>';
+// direction ring: dashed oval just inside the table rim, arrows travel round it (clockwise = play goes clockwise)
+function buildRing(ring){
+ const wr=$('wrap'),Wp=wr.clientWidth||1000,Hp=wr.clientHeight||770,fw=Wp*.96,fh=Hp*.94,bd=Wp*.014,ins=Wp*.017;
+ const cx=fw/2,cy=fh/2,rx=fw/2-bd-ins,ry=fh/2-bd-ins,sw=Math.max(2,Wp*.0045),as=Math.max(7,Wp*.014);
+ const L=Math.PI*(3*(rx+ry)-Math.sqrt((3*rx+ry)*(rx+3*ry))),seg=L/36;
+ let h=`<svg viewBox="0 0 ${fw.toFixed(1)} ${fh.toFixed(1)}"><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="none" stroke="var(--rc)" stroke-width="${sw}" stroke-dasharray="${(seg*.72).toFixed(1)} ${(seg*.28).toFixed(1)}" stroke-linecap="round" opacity=".85"/>`;
+ for(let k=0;k<4;k++)h+=`<path d="M${-as},${-as*.85}L${as*1.1},0L${-as},${as*.85}Z" fill="var(--rc)" stroke="#0007" stroke-width="${sw*.4}"/>`;
+ ring.innerHTML=h+'</svg>';ring._g={cx,cy,rx,ry,L,dash:ring.querySelector('ellipse'),arrows:[...ring.querySelectorAll('path')]};ringTick(ring);
+}
+const RING_MS=16000;
+function ringTick(r){
+ const g=r._g;if(!g)return;const now=performance.now(),dir=r.classList.contains('ccw')?-1:1,ph=now/RING_MS%1;
+ g.dash.style.strokeDashoffset=String(-dir*ph*g.L);
+ g.arrows.forEach((a,k)=>{let t=(dir*ph+k/4)%1;if(t<0)t+=1;const f=t*2*Math.PI-Math.PI/2,x=g.cx+g.rx*Math.cos(f),y=g.cy+g.ry*Math.sin(f),tx=-g.rx*Math.sin(f)*dir,ty=g.ry*Math.cos(f)*dir;
+  a.setAttribute('transform',`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(Math.atan2(ty,tx)*180/Math.PI).toFixed(1)})`)});
+}
+(function ringLoop(){requestAnimationFrame(ringLoop);const r=document.getElementById('ring');if(r&&r._g&&!document.hidden)ringTick(r)})();
 function render(){
  const W=$('table'),k=SKINS[skin],my=V.on&&V.turn===me;W.textContent='';seatAngles();$('wrap').style.setProperty('--ty',CY()+'%');
  $('wait').hidden=V.on||V.win>=0;
  const felt=document.createElement('div');felt.id='felt';felt.style.background=feltBG(k);felt.style.borderColor=k.line;felt.style.backgroundBlendMode=tex?(k.blend||'multiply'):'normal';W.append(felt);
- const ring=document.createElement('div');ring.id='ring';if(V.dir<0)ring.className='ccw';ring.style.setProperty('--rc',V.col?colHex(V.col):'#ffffff55');ring.innerHTML=RING_SVG;W.append(ring);
+ const ring=document.createElement('div');ring.id='ring';if(V.dir<0)ring.className='ccw';ring.style.setProperty('--rc',V.col?colHex(V.col):'#ffffff55');buildRing(ring);W.append(ring);
  // draw pile
  const dk=document.createElement('div');dk.id='deck';const dn=V.on||V.win>=0?Math.min(4,Math.ceil((V.deckN||0)/12)+1):4;
  for(let j=0;j<dn;j++){const b=backEl(cardBack);b.style.transform=`translate(${-j*.25}cqw,${-j*.25}cqw)`;dk.append(b)}
@@ -922,13 +941,14 @@ function render(){
  for(let c=0;c<NP;c++){
   const p=V.p[c];if(!p&&(V.on||V.win>=0))continue;
   const n=Array.isArray(V.hands[c])?V.hands[c].length:(V.hands[c]||0);
+  let f=null;
   if(c!==me){
-   const[fx,fy]=seatXY(c),f=document.createElement('div');f.className='fan';f.id='f'+c;f.style.left=fx+'%';f.style.top=fy+'%';
+   // the card fan hangs directly under the player's name box, so the two always move together
+   f=document.createElement('div');f.className='fan';f.id='f'+c;f.style.cssText='left:50%;top:100%;transform:translateX(-50%);margin-top:.5cqw';
    for(let j=0;j<Math.min(n,10);j++)f.append(backEl(p&&p.ck));
-   W.append(f);
   }
   // name box sits on the outer side of that player's cards
-  const[fx2,fy2,sn]=c===me?[50,0,0]:seatXY(c),off=innerWidth<=620?10:9.5,[x,y]=c===me?[50,95.5]:[fx2,fy2+(sn<-.3?-off:off)],d=document.createElement('div');
+  const[fx2,fy2,sn]=c===me?[50,0,0]:seatXY(c),off=innerWidth<=620?10:9.5,[x,y]=c===me?[50,95.5]:[fx2,fy2-(innerWidth<=620?3.5:4.2)],d=document.createElement('div');
   d.className='pl'+(c===me?' me':'')+(V.on&&V.turn===c?' on':'');d.id='p'+c;d.style.setProperty('--c',COL[c]);d.style.left=Math.min(86,Math.max(14,x))+'%';d.style.top=y+'%';
   d.innerHTML='<span class="av"></span><span class="nm"></span><b class="cd"></b><span class="cnt"></span><span class="bar"></span>';
   d.children[0].textContent=p?(p.bot?'🤖':'🙂'):'';
@@ -940,6 +960,7 @@ function render(){
   d.title=p?p.name:'';
   if(isHost&&!V.on&&p&&c!==me){const x=document.createElement('button');x.className='x';x.textContent='✕';x.title=p.bot?'Remove bot':'Remove player';x.onclick=e=>{e.stopPropagation();removeSeat(c)};d.append(x)}
   const cn=d.querySelector('.cnt');if(p&&(V.on||V.win>=0)){cn.textContent='🂠 '+n;if(n===1)cn.classList.add('one')}else cn.remove();
+  if(f)d.append(f);
   W.append(d);
  }
  // my hand
